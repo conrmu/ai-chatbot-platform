@@ -4,6 +4,8 @@ on:
   push:
     branches:
       - develop
+    paths:
+      - 'app/**'
 
 permissions:
   contents: read
@@ -69,4 +71,3 @@ jobs:
           file: ./app/frontend/Dockerfile
           push: true
           tags: ghcr.io/${{ github.repository }}-frontend:${{ steps.version.outputs.value }}
-                
