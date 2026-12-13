@@ -1,0 +1,21 @@
+# Terraform state and local data
+.terraform/
+*.tfstate
+*.tfstate.*
+crash.log
+
+# Secrets
+.env
+*.pem
+*.key
+
+# Python cache and environments
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# OS and editor files
+Thumbs.db
+.DS_Store
+.vscode/
