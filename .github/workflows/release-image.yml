@@ -1,0 +1,72 @@
+name: Release images
+
+on:
+  push:
+    branches:
+      - develop
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  release:
+    name: Build and publish images
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Read and validate image version
+        id: version
+        shell: bash
+        run: |
+          version="$(tr -d '[:space:]' < app/VERSION)"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Invalid version in app/VERSION: $version" >&2
+            exit 1
+          fi
+          echo "value=$version" >> "$GITHUB_OUTPUT"
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Refuse to overwrite published image tags
+        env:
+          VERSION: ${{ steps.version.outputs.value }}
+        shell: bash
+        run: |
+          repo="${GITHUB_REPOSITORY,,}"
+          images=(
+            "ghcr.io/${repo}-backend:${VERSION}"
+            "ghcr.io/${repo}-frontend:${VERSION}"
+          )
+          for image in "${images[@]}"; do
+            if output="$(docker manifest inspect "$image" 2>&1)"; then
+              echo "::error::Image tag already exists: $image"
+              exit 1
+            elif [[ "$output" == *"manifest unknown"* || "$output" == *"no such manifest"* || "$output" == *"manifest not found"* ]]; then
+              echo "Image tag is available: $image"
+            else
+              echo "$output" >&2
+              exit 1
+            fi
+          done
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+      - name: Build and push backend image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./app/backend
+          file: ./app/backend/Dockerfile
+          push: true
+          tags: ghcr.io/${{ github.repository }}-backend:${{ steps.version.outputs.value }}
+      - name: Build and push frontend image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./app/frontend
+          file: ./app/frontend/Dockerfile
+          push: true
+          tags: ghcr.io/${{ github.repository }}-frontend:${{ steps.version.outputs.value }}
+                
