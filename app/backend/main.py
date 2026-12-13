@@ -4,15 +4,14 @@ import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
+from database import get_history, initialize_database, save_exchange
 from fastapi import FastAPI, HTTPException
+from gemini_provider import generate_reply_stream
 from google.genai._interactions_errors import APIError as GeminiAPIError
-from pydantic import BaseModel, Field
 from prometheus_client import Counter, make_asgi_app
 from psycopg import Error as PostgresError
+from pydantic import BaseModel, Field
 from starlette.responses import StreamingResponse
-
-from database import get_history, initialize_database, save_exchange
-from gemini_provider import generate_reply_stream
 
 logger = logging.getLogger(__name__)
 CHAT_EXCHANGES = Counter(
