@@ -2,9 +2,8 @@ import os
 import unittest
 from unittest.mock import patch
 
-from fastapi.testclient import TestClient
-
 import main
+from fastapi.testclient import TestClient
 
 
 def make_gemini_error(status_code=None):
