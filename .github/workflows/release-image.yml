@@ -1,11 +1,7 @@
 name: Release images
 
 on:
-  push:
-    branches:
-      - develop
-    paths:
-      - 'app/**'
+  workflow_call:
 
 permissions:
   contents: read
