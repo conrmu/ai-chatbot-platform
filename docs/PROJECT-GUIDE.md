@@ -36,8 +36,10 @@ and dev/sqa/prd environments on AWS EKS.
 | prd | EKS | Harness, when Run_sqa = true AND Run_prd = true, approval + change request |
 
 
-Code supports 3 separate EKS clusters (one HCP Terraform workspace each).
-Daily practice: create dev only. Demo sessions: dev + sqa + prd.
+Current scope: dev only. Terraform lives in the separate private repo `conrmu/ai-chatbot-infra`
+(single branch `main`, single environment, files at repo root).
+HCP Terraform free tier allows only one organization (`conrmu`) per user, so there is one
+workspace, `banzai-dev`. SQA and PRD are not planned for now.
 
 
 ## 4. Branching
@@ -60,17 +62,22 @@ Harness "infra" pipeline inputs:
 | change_request | dev / sqa / CR-<issue number> for prd |
 
 
-Flow: Harness -> HCP Terraform API run (workspace chatbot-<env>)
--> plan -> OPA policy check -> (apply) manual "confirm" in HCP Terraform -> apply -> AWS.
+Flow: Harness -> HCP Terraform API run (workspace banzai-dev)
+-> plan -> OPA policy check -> apply -> AWS.
+Auto-apply is off: every apply needs manual confirmation in HCP Terraform (confirmed by the same user in the personal org).
+Harness integration is planned and not yet configured.
 Creates: VPC (2 AZs, public + private subnets, NAT), EKS, RDS (private), IAM roles (IRSA),
 Secrets Manager secrets, then add-ons + Harness delegate.
 Modules (vpc, eks, rds) are versioned and published to the HCP Terraform private registry.
 
 
 ### Flow B: App delivery (GitHub Actions -> GHCR -> Harness -> EKS)
-PR: lint -> unit tests -> docker build -> Trivy (fail on CRITICAL). No push.
+PR to develop: lint -> unit tests -> docker build -> Trivy (fail on CRITICAL).
+The PR workflow tests the proposed merge result.
+Push to a release/* branch: run the same CI checks; this does not publish images.
 Sandbox image (manual, feature branch): tag <VERSION>-dev-<initials> for personal testing.
-Merge to develop: read app/VERSION -> fail if tag already exists (immutable)
+After successful CI on a develop push that changes app/: read app/VERSION
+  -> fail if tag already exists (immutable)
   -> push <VERSION> -> trigger Harness with the version.
 Harness "app-cd" pipeline inputs: image_version, git_branch, Run_sqa, Run_prd, change_request.
   dev -> smoke test -> sqa -> smoke test -> approval -> prd -> smoke test.
@@ -83,6 +90,19 @@ Backend -> RDS PostgreSQL (private subnet, security group allows EKS nodes only)
 Backend -> Gemini API over HTTPS (GEMINI_API_KEY from environment; free-tier data must not include sensitive or confidential information)
 Secrets: AWS Secrets Manager -> External Secrets Operator (IRSA) -> K8s Secret -> backend env.
 NetworkPolicy: frontend -> backend -> database only.
+
+Initially, after RDS is created, provision a separate application database user and password
+manually with only the permissions the app needs. The RDS-managed master secret is for
+administration, not for the application. Automate application-user provisioning later.
+
+For an external RDS database, the Helm chart optionally accepts private subnet CIDRs in
+`networkPolicy.rdsCidrs`. The dev RDS subnets currently use `10.0.2.0/24` and
+`10.0.4.0/24`. Each configured CIDR allows backend egress to TCP port 5432 across that
+entire subnet, not only to RDS. The list is empty by default. This rule takes effect only
+when NetworkPolicy is enabled and enforced by the cluster. The EKS VPC CNI configuration
+enables network policy, but its version compatibility and enforcement remain unverified.
+In the default enforcement mode, new Pods can briefly allow traffic before policies apply.
+RDS security groups and application credentials are separate.
 
 
 ### Flow D: Observability
@@ -108,11 +128,6 @@ ai-chatbot-platform/
 │   ├── backend/        (FastAPI, tests/, Dockerfile)
 │   └── docker-compose.yml
 ├── helm/chatbot/       (Chart.yaml, templates/, values-local|dev|sqa|prd.yaml)
-├── infra/
-│   ├── modules/        (vpc, eks, rds)
-│   ├── envs/           (dev, sqa, prd)
-│   ├── addons/         (LB controller, ESO, metrics-server, monitoring, delegate)
-│   └── policies/       (OPA rego)
 ├── .github/
 │   ├── workflows/      (ci.yml, sandbox-image.yml, release-image.yml)
 │   ├── copilot-instructions.md
@@ -134,12 +149,14 @@ ai-chatbot-platform/
 | 2 | 3-tier app locally | docker compose up -> chat works in browser, history survives restart |
 | 3 | Dockerfiles + Trivy | Both images: non-root, multi-stage, zero CRITICAL CVEs |
 | 4 | GitHub Actions + governance | PR runs CI; develop protected; sandbox + release images in GHCR; duplicate version fails |
-| 5 | kind + Helm | App on kind via values-local; probes, limits, HPA, NetworkPolicy; pod kill self-heals |
+| 5 | kind + Helm + Calico | App on kind via values-local; probes, limits, HPA, NetworkPolicy; pod kill self-heals |
 | 6 | Terraform + HCP Terraform | Modules in private registry; dev EKS + RDS created and destroyed from workspace runs |
 | 7 | Harness | Delegate connected; infra + app-cd pipelines with flags, change request, approval, rollback |
 | 8 | Monitoring | Grafana dashboard + SLO; test alert fires; runbook written |
 | Phase 2 | Mini self-service platform | API creates repo from template + CI + HCP Terraform workspace + notification; upgrade-PR feature |
 | Phase 3 | AI DevOps | On pipeline failure, AI reads logs and posts root cause + fix suggestion |
+
+Local Kind uses Calico because kindnet does not enforce Kubernetes NetworkPolicies. The cluster config disables the default CNI and sets the Calico pod subnet. HPA requires metrics-server; the kubelet TLS bypass used for local Kind is lab-only and must not be copied to EKS.
 
 
 ## 9. Playground session runbook (3 hours)
@@ -176,7 +193,8 @@ multi-region DR, WAF/CDN. Each is documented in docs/decisions/ with how it woul
 
 ## 12. Interview story (2 minutes)
 Infra runs through a Harness pipeline that drives HCP Terraform per environment, with plan,
-OPA policy checks, a manual confirm, and versioned modules from a private registry. App changes
+OPA policy checks, automatic dev applies, approved SQA and PRD applies, and versioned modules
+from a private registry. App changes
 run CI in GitHub Actions: tests, Trivy, an immutable semver image in GHCR. Harness deploys the
 same image dev -> sqa -> prd through an in-cluster delegate, with flags, a change request,
 approval, and automatic rollback. At runtime an ALB routes to frontend and backend; the backend

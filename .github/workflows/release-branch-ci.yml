@@ -1,0 +1,13 @@
+name: Release branch CI
+
+on:
+  push:
+    branches:
+      - 'release/**'
+
+jobs:
+  ci:
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/ci.yml

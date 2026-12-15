@@ -75,13 +75,11 @@ AWS EKS  ◄── Harness → HCP Terraform: plan → OPA policy check → conf
 |---|---|
 | `app/` | Frontend, backend, `VERSION`, docker-compose |
 | `helm/` | Helm chart with values per environment |
-| `infra/modules/` | Reusable Terraform modules (vpc, eks, rds) |
-| `infra/envs/` | dev / sqa / prd configuration |
-| `infra/addons/` | Cluster add-ons |
-| `infra/policies/` | OPA policies |
 | `.github/workflows/` | CI pipelines |
 | `.harness/` | Infra and CD pipelines |
 | `docs/` | Project guide, decisions, runbooks |
+
+Terraform lives in the separate private repo `conrmu/ai-chatbot-infra`.
 
 
 Full design: [docs/PROJECT-GUIDE.md](docs/PROJECT-GUIDE.md)
