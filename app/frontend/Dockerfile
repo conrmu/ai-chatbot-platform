@@ -6,7 +6,9 @@ COPY index.html .
 
 FROM alpine:3.24 AS runtime
 
-RUN apk add --no-cache nginx \
+RUN --mount=type=secret,id=ci_ca \
+    if [ -f /run/secrets/ci_ca ]; then export SSL_CERT_FILE=/run/secrets/ci_ca; fi \
+    && apk add --no-cache nginx \
     && mkdir -p \
         /var/lib/nginx/tmp/client_body \
         /var/lib/nginx/tmp/proxy \

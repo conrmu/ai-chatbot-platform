@@ -2,7 +2,9 @@ FROM python:3.12-slim-trixie AS builder
 
 WORKDIR /build
 COPY requirements.txt .
-RUN python -m venv /opt/venv \
+RUN --mount=type=secret,id=ci_ca \
+    if [ -f /run/secrets/ci_ca ]; then export PIP_CERT=/run/secrets/ci_ca; fi \
+    && python -m venv /opt/venv \
     && /opt/venv/bin/pip install --no-cache-dir -r requirements.txt
 
 FROM python:3.12-slim-trixie AS runtime

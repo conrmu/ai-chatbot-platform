@@ -81,6 +81,12 @@ AWS EKS  ◄── Harness → HCP Terraform: plan → OPA policy check → conf
 
 Terraform lives in the separate private repo `conrmu/ai-chatbot-infra`.
 
+The application Dockerfiles use BuildKit. In CI environments that require a
+trusted proxy CA, pass the runner's trusted CA bundle with
+`--secret id=ci_ca,src=/path/to/ca-bundle` and forward the proxy environment
+variables using Docker's predefined proxy build arguments. The CA is available
+only during dependency installation and is not copied into the runtime images.
+
 
 Full design: [docs/PROJECT-GUIDE.md](docs/PROJECT-GUIDE.md)
 
